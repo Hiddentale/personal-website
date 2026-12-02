@@ -7,3 +7,6 @@
 [submodule "components/ultra-tracker"]
 	path = components/ultra-tracker
 	url = https://github.com/Hiddentale/ultra-tracker
+[submodule "components/study"]
+	path = components/study
+	url = https://github.com/Hiddentale/study
