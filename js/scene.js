@@ -112,7 +112,9 @@ function updateSize(camera, renderer, composer) {
     composer.setSize(window.innerWidth, window.innerHeight);
 }
 
-function startScene(canvas) {
+// onFirstFrame runs once the first frame is on screen. The first render compiles every
+// shader and can take a second; the frame after it is when that render has been presented.
+function startScene(canvas, onFirstFrame) {
     if (!canvas) throw new Error('startScene: canvas element not found');
 
     const gimbal = createGimbal(OUTER_RING, NESTED_RINGS, RING_CENTER);
@@ -124,7 +126,10 @@ function startScene(canvas) {
     validateStarDepth(star, blackHole);
 
     const clock = new THREE.Clock();
+    let framesRendered = 0;
     renderer.setAnimationLoop(() => {
+        if (framesRendered === 1) onFirstFrame();
+        framesRendered++;
         const seconds = Math.min(clock.getDelta(), MAX_FRAME_SECONDS);
         updateGimbal(gimbal, OUTER_RING.spin, seconds);
         updateBlackHole(blackHole, camera, renderer);
@@ -137,4 +142,6 @@ function startScene(canvas) {
     window.addEventListener('resize', () => updateSize(camera, renderer, composer));
 }
 
-startScene(document.getElementById('bg-canvas'));
+// The canvas starts blurred (styles.css) and comes into focus once there is something to show
+const canvas = document.getElementById('bg-canvas');
+startScene(canvas, () => canvas.classList.add('in-focus'));
