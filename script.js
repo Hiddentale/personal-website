@@ -1,4 +1,10 @@
-// ===== MÖBIUS STRIP BACKGROUND =====
+const RING_RADIUS = 20;
+const RING_WIDTH = 2;
+const RING_SEGMENTS = 500;
+const RING_WIDTH_SEGMENTS = 20;
+const LAYOUT_PADDING = 30;
+
+// ===== RING BACKGROUND =====
 const bgCanvas = document.getElementById('bg-canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
@@ -12,74 +18,9 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(window.devicePixelRatio);
 camera.position.z = 30;
 
-function fractalWidth(u, iterations = 6) {
-    let width = 1;
-    let amplitude = 0.6;  // How "wavy" the largest ripples are
-    let frequency = 3.1;
-
-    for (let i = 0; i < iterations; i++) {
-        width += amplitude * Math.sin(frequency * u * Math.PI * 2);
-        amplitude *= 0.5;   // Each layer is half as tall
-        frequency *= 2.4;   // Each layer oscillates faster (non-integer to avoid repetition)
-    }
-
-    return Math.max(width, 0.1); // Prevent negative/zero width
-}
-
-function fractalDisplacement(u, v, iterations = 5) {
-    let displacement = 0;
-    let amplitude = 1.0;
-    let frequency = 1.0;
-
-    for (let i = 0; i < iterations; i++) {
-        // Use both u and v to create 2D surface patterns
-        displacement += amplitude * Math.sin(frequency * u * Math.PI * 2) * Math.cos(frequency * v * Math.PI * 3.7);
-        displacement += amplitude * Math.cos(frequency * u * Math.PI * 3.1) * Math.sin(frequency * v * Math.PI * 2.3);
-
-        amplitude *= 0.5;  // Each layer contributes less
-        frequency *= 2.2;  // Each layer has finer detail
-    }
-
-    return displacement;
-}
-
-function mobiusStrip(u, v, target) {
-    u = u * Math.PI * 2;
-    v = v * 2 - 1;
-
-    const R = 20;
-    //const w = fractalWidth(u / (Math.PI * 2), 6);
-    const w = 1;
-
-    v = v * w;
-
-    const x = (R + v * Math.cos(u / 2)) * Math.cos(u);
-    const y = (R + v * Math.cos(u / 2)) * Math.sin(u);
-    const z = v * Math.sin(u / 2);
-
-    // Calculate normal vector (approximate, good enough for displacement)
-    // The normal points "outward" from the surface
-    const normalX = Math.cos(u) * Math.cos(u / 2);
-    const normalY = Math.sin(u) * Math.cos(u / 2);
-    const normalZ = Math.sin(u / 2);
-
-    // Normalize it
-    const normalLength = Math.sqrt(normalX * normalX + normalY * normalY + normalZ * normalZ);
-    const nx = normalX / normalLength;
-    const ny = normalY / normalLength;
-    const nz = normalZ / normalLength;
-
-    // Get fractal displacement
-    const displacementAmount = fractalDisplacement(u / (Math.PI * 2), v / w) * 0.3;
-
-    target.set(
-        x + nx * displacementAmount,
-        y + ny * displacementAmount,
-        z + nz * displacementAmount
-    );
-}
-
-const geometry = new THREE.ParametricGeometry(mobiusStrip, 500, 20);
+const geometry = new THREE.CylinderGeometry(
+    RING_RADIUS, RING_RADIUS, RING_WIDTH, RING_SEGMENTS, RING_WIDTH_SEGMENTS, true
+);
 
 // Wireframe mesh (pink)
 const material = new THREE.MeshBasicMaterial({
@@ -89,37 +30,33 @@ const material = new THREE.MeshBasicMaterial({
     opacity: 0.3,
     side: THREE.DoubleSide
 });
-const mobius = new THREE.Mesh(geometry, material);
+const ring = new THREE.Mesh(geometry, material);
 
-// Solid black edges
 const edges = new THREE.EdgesGeometry(geometry);
-const edgeMaterial = new THREE.LineBasicMaterial({
-    color: 0xff006e,
-    linewidth: 5
-});
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xff006e });
 const edgeLines = new THREE.LineSegments(edges, edgeMaterial);
 
 // Group them together
-const mobiusGroup = new THREE.Group();
-mobiusGroup.add(mobius);
-mobiusGroup.add(edgeLines);
-scene.add(mobiusGroup);
+const ringGroup = new THREE.Group();
+ringGroup.add(ring);
+ringGroup.add(edgeLines);
+scene.add(ringGroup);
 
-mobiusGroup.position.x = 5;
-mobiusGroup.position.y = -2;
+ringGroup.position.x = 5;
+ringGroup.position.y = -2;
 
-mobiusGroup.rotation.x = Math.random() * Math.PI * 2;
-mobiusGroup.rotation.y = Math.random() * Math.PI * 2;
-mobiusGroup.rotation.z = Math.random() * Math.PI * 2;
+ringGroup.rotation.x = Math.random() * Math.PI * 2;
+ringGroup.rotation.y = Math.random() * Math.PI * 2;
+ringGroup.rotation.z = Math.random() * Math.PI * 2;
 
-function animateMobius() {
-    requestAnimationFrame(animateMobius);
-    mobiusGroup.rotation.x += 0.0003;
-    mobiusGroup.rotation.y += 0.0005;
-    mobiusGroup.rotation.z += 0.0002;
+function animateRing() {
+    requestAnimationFrame(animateRing);
+    ringGroup.rotation.x += 0.0003;
+    ringGroup.rotation.y += 0.0005;
+    ringGroup.rotation.z += 0.0002;
     renderer.render(scene, camera);
 }
-animateMobius();
+animateRing();
 
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -132,9 +69,6 @@ class GraphSparks {
         this.container = document.querySelector(containerSelector);
         this.canvas = document.getElementById('graph-canvas');
         this.ctx = this.canvas.getContext('2d');
-
-        this.canvas.width = this.container.offsetWidth;
-        this.canvas.height = this.container.offsetHeight;
 
         this.nodes = Array.from(this.container.querySelectorAll('.cta-button'));
         this.nodePositions = [];
@@ -157,7 +91,7 @@ class GraphSparks {
         let resizeTimer;
         window.addEventListener('resize', () => {
             clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(() => this.handleResize(), 50);
+            resizeTimer = setTimeout(() => this.layout(), 50);
         });
     }
 
@@ -166,7 +100,7 @@ class GraphSparks {
     layout() {
         const W = this.container.offsetWidth;
         const H = this.container.offsetHeight;
-        const padding = 30;
+        const padding = LAYOUT_PADDING;
 
         this.canvas.width = W;
         this.canvas.height = H;
@@ -189,7 +123,7 @@ class GraphSparks {
     positionNodesRandomly() {
         const containerWidth = this.container.offsetWidth;
         const containerHeight = this.container.offsetHeight;
-        const padding = 30;
+        const padding = LAYOUT_PADDING;
         // Minimum empty space between button edges; relaxed step by step if the container is too crowded
         const gaps = [80, 60, 40, 25];
         const attemptsPerGap = 150;
@@ -246,15 +180,13 @@ class GraphSparks {
             const width = node.offsetWidth;
             const height = node.offsetHeight;
 
-            this.nodePositions.push({ x: left + width / 2, y: top + height / 2, element: node });
+            this.nodePositions.push({ x: left + width / 2, y: top + height / 2 });
 
             this.buttonBounds.push({
                 left,
                 top,
                 right: left + width,
-                bottom: top + height,
-                width,
-                height
+                bottom: top + height
             });
         });
     }
@@ -283,12 +215,7 @@ class GraphSparks {
                 }
 
                 if (!intersectsButton) {
-                    this.edges.push({
-                        from: i,
-                        to: j,
-                        fromPos: fromPos,
-                        toPos: toPos
-                    });
+                    this.edges.push({ fromPos, toPos });
                 }
             }
         }
@@ -334,12 +261,7 @@ class GraphSparks {
 
     spawnSparks() {
         const spawnSpark = () => {
-            if (document.hidden) {
-                setTimeout(spawnSpark, 1000);
-                return;
-            }
-
-            if (this.edges.length === 0) {
+            if (document.hidden || this.edges.length === 0) {
                 setTimeout(spawnSpark, 1000);
                 return;
             }
@@ -392,8 +314,6 @@ class GraphSparks {
 
         this.ctx.setLineDash([]);
 
-        this.ctx.shadowBlur = 0; // Reset shadow
-
         // Draw sparks
         this.sparks = this.sparks.filter(spark => {
             spark.progress += spark.speed;
@@ -433,10 +353,6 @@ class GraphSparks {
         this.ctx.shadowBlur = 0; // Reset shadow for next frame
 
         requestAnimationFrame(() => this.animate());
-    }
-
-    handleResize() {
-        this.layout();
     }
 }
 
