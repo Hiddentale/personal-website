@@ -1,6 +1,13 @@
+import * as THREE from '../vendor/three/build/three.module.js';
+import { EffectComposer } from '../vendor/three/examples/jsm/postprocessing/EffectComposer.js';
+import { UnrealBloomPass } from '../vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OUTER_RING, NESTED_RINGS, createGimbal, updateGimbal } from './rings.js';
+import { STAR_RADIUS, createStar } from './star.js';
+import { addBlackHolePasses, updateBlackHole, computeDepthBehindHole } from './blackhole.js';
+
 const CAMERA_FOV = 75;
 const CAMERA_DISTANCE = 30;
-const RING_CENTER = { x: 0, y: 0 };
+const RING_CENTER = new THREE.Vector3(0, 0, 0);
 // High-density phone screens would otherwise render up to 9x the pixels for no visible gain
 const MAX_PIXEL_RATIO = 2;
 // The animation loop pauses in hidden tabs; without a cap the rings would jump on return
@@ -14,17 +21,23 @@ const BLOOM_RADIUS = 0.4;
 const BLOOM_THRESHOLD = 0.3;
 
 // Bloom makes the canvas opaque, so the page's CSS gradient is redrawn here as the scene
-// background. Keep these stops in sync with the body background in styles.css.
-const BACKGROUND_STOPS = [[0, '#1a0a2e'], [0.5, '#16001e'], [1, '#0f0618']];
+// background. The colors come from styles.css; the offsets match its gradient stops.
+const BACKGROUND_STOPS = [[0, '--bg-primary'], [0.5, '--bg-secondary'], [1, '--bg-tertiary']];
 const BACKGROUND_TEXTURE_HEIGHT = 256;
 
 // Fog dims the far side of each ring so crossings read as one arc passing behind the other.
 // The color matches the middle of the background gradient. Fog starts at the outer ring's
 // nearest point and is full one radius past its farthest, so the back stays faintly visible
 // at any ring size or camera distance.
-const FOG_COLOR = 0x16001e;
+const FOG_COLOR_VARIABLE = '--bg-secondary';
 const FOG_NEAR = CAMERA_DISTANCE - OUTER_RING.radius;
 const FOG_FAR = CAMERA_DISTANCE + 2 * OUTER_RING.radius;
+
+function getCssColor(variable) {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+    if (!value) throw new Error(`CSS variable ${variable} is not defined`);
+    return value;
+}
 
 function createCamera() {
     const camera = new THREE.PerspectiveCamera(
@@ -50,18 +63,18 @@ function createBackground() {
     canvas.height = BACKGROUND_TEXTURE_HEIGHT;
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, BACKGROUND_TEXTURE_HEIGHT);
-    BACKGROUND_STOPS.forEach(([offset, color]) => gradient.addColorStop(offset, color));
+    BACKGROUND_STOPS.forEach(([offset, variable]) => gradient.addColorStop(offset, getCssColor(variable)));
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 1, BACKGROUND_TEXTURE_HEIGHT);
     return new THREE.CanvasTexture(canvas);
 }
 
-function createScene(gimbal) {
+function createScene(gimbal, star) {
     const scene = new THREE.Scene();
     scene.background = createBackground();
-    scene.fog = new THREE.Fog(FOG_COLOR, FOG_NEAR, FOG_FAR);
+    scene.fog = new THREE.Fog(getCssColor(FOG_COLOR_VARIABLE), FOG_NEAR, FOG_FAR);
     scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY));
-    scene.add(createStar());
+    scene.add(star);
     scene.add(gimbal.root);
     return scene;
 }
@@ -72,15 +85,24 @@ function createComposer(renderer, scene, camera) {
     const target = new THREE.WebGLMultisampleRenderTarget(
         window.innerWidth, window.innerHeight, { format: THREE.RGBAFormat }
     );
-    const composer = new THREE.EffectComposer(renderer, target);
+    const composer = new EffectComposer(renderer, target);
     composer.setPixelRatio(renderer.getPixelRatio());
 
-    const lensPass = addBlackHolePasses(composer, scene, camera, RING_CENTER);
-    composer.addPass(new THREE.UnrealBloomPass(
+    const blackHole = addBlackHolePasses(composer, scene, camera, RING_CENTER);
+    composer.addPass(new UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
         BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD
     ));
-    return { composer, lensPass };
+    return { composer, blackHole };
+}
+
+// The star's additive glow must not straddle the black hole's depth split: both halves
+// would draw it, at double brightness
+function validateStarDepth(star, blackHole) {
+    const depth = computeDepthBehindHole(blackHole, star.position);
+    if (depth <= STAR_RADIUS) {
+        throw new Error(`Star must lie fully behind the black hole (depth ${depth}, radius ${STAR_RADIUS})`);
+    }
 }
 
 function updateSize(camera, renderer, composer) {
@@ -94,16 +116,18 @@ function startScene(canvas) {
     if (!canvas) throw new Error('startScene: canvas element not found');
 
     const gimbal = createGimbal(OUTER_RING, NESTED_RINGS, RING_CENTER);
-    const scene = createScene(gimbal);
+    const star = createStar();
+    const scene = createScene(gimbal, star);
     const camera = createCamera();
     const renderer = createRenderer(canvas);
-    const { composer, lensPass } = createComposer(renderer, scene, camera);
+    const { composer, blackHole } = createComposer(renderer, scene, camera);
+    validateStarDepth(star, blackHole);
 
     const clock = new THREE.Clock();
     renderer.setAnimationLoop(() => {
         const seconds = Math.min(clock.getDelta(), MAX_FRAME_SECONDS);
         updateGimbal(gimbal, OUTER_RING.spin, seconds);
-        updateLensPass(lensPass, camera, renderer);
+        updateBlackHole(blackHole, camera, renderer);
         // The scene is rendered several times per frame (split around the black hole);
         // the shadow map only needs computing once
         renderer.shadowMap.needsUpdate = true;

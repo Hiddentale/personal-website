@@ -8,15 +8,9 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Rajdhani:wght@300;400;600;700&display=swap"
         rel="stylesheet">
-    <script src="three.min.js" defer></script>
-    <script src="CopyShader.js" defer></script>
-    <script src="LuminosityHighPassShader.js" defer></script>
-    <script src="EffectComposer.js" defer></script>
-    <script src="ShaderPass.js" defer></script>
-    <script src="MaskPass.js" defer></script>
-    <script src="RenderPass.js" defer></script>
-    <script src="UnrealBloomPass.js" defer></script>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <!-- After the stylesheet: the scene reads its background colors from the CSS variables -->
+    <script type="module" src="js/scene.js"></script>
 </head>
 
 <body>
@@ -25,7 +19,6 @@
     <div class="container">
         <h1>Johan Voskamp</h1>
         <p class="subtitle"></p>
-
 
         <div class="buttons-container">
             <a href="components/twilight-imperium-factions/index.html" class="cta-button">
@@ -42,11 +35,6 @@
             </a>
         </div>
     </div>
-    <script src="rings.js" defer></script>
-    <script src="star.js" defer></script>
-    <script src="lens-shader.js" defer></script>
-    <script src="blackhole.js" defer></script>
-    <script src="scene.js" defer></script>
 </body>
 
 </html>

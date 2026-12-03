@@ -1,3 +1,6 @@
+import * as THREE from '../vendor/three/build/three.module.js';
+import { ShaderPass } from '../vendor/three/examples/jsm/postprocessing/ShaderPass.js';
+
 // Schwarzschild radius: the event horizon. The black shadow appears about 2.6x larger because
 // light passing within the photon sphere (1.5x) spirals in.
 const HOLE_RS = 0.2;
@@ -164,3 +167,35 @@ const LENS_FRAGMENT_SHADER = `
         gl_FragColor = vec4(sum * 0.25, 1.0);
     }
 `;
+
+// holeCenter shares the caller's vector, so moving the center moves the lens with it
+export function createLensPass(center, depthTexture) {
+    return new ShaderPass({
+        uniforms: {
+            tDiffuse: { value: null },
+            tDepth: { value: depthTexture },
+            cameraNear: { value: 0 },
+            cameraFar: { value: 0 },
+            resolution: { value: new THREE.Vector2() },
+            inverseProjection: { value: new THREE.Matrix4() },
+            cameraWorld: { value: new THREE.Matrix4() },
+            viewProjection: { value: new THREE.Matrix4() },
+            cameraPos: { value: new THREE.Vector3() },
+            holeCenter: { value: center }
+        },
+        vertexShader: LENS_VERTEX_SHADER,
+        fragmentShader: LENS_FRAGMENT_SHADER
+    });
+}
+
+// Expects the camera's world matrix to be current
+export function updateLensPass(pass, camera, renderer) {
+    const uniforms = pass.uniforms;
+    renderer.getDrawingBufferSize(uniforms.resolution.value);
+    uniforms.cameraNear.value = camera.near;
+    uniforms.cameraFar.value = camera.far;
+    uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
+    uniforms.cameraWorld.value.copy(camera.matrixWorld);
+    uniforms.viewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    uniforms.cameraPos.value.setFromMatrixPosition(camera.matrixWorld);
+}

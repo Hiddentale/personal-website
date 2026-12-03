@@ -1,3 +1,5 @@
+import * as THREE from '../vendor/three/build/three.module.js';
+
 // Upper left of the rings and roughly level with them, so each ring is lit on one side and
 // dark on the other rather than lit from the front (flat) or from behind (silhouettes).
 // Kept fully behind the black hole's depth: the scene is split there, and an additive glow
@@ -8,10 +10,13 @@ const STAR_INTENSITY = 1.8;
 // Light fades to nothing at this distance, so near ring segments are visibly brighter than far ones
 const STAR_REACH = 120;
 const STAR_DECAY = 1;
-const STAR_RADIUS = 1.2;
+export const STAR_RADIUS = 1.2;
 const STAR_SEGMENTS = 32;
 const GLOW_SIZE = 14;
 const GLOW_TEXTURE_SIZE = 128;
+// The glow is a bright core that drops off sharply into a faint, wide halo
+const GLOW_HALO_START = 0.2;
+const GLOW_HALO_ALPHA = 0.35;
 const SHADOW_MAP_SIZE = 1024;
 const SHADOW_NEAR = 1;
 const SHADOW_FAR = 100;
@@ -42,7 +47,7 @@ function createGlowTexture() {
     const center = GLOW_TEXTURE_SIZE / 2;
     const gradient = ctx.createRadialGradient(center, center, 0, center, center, center);
     gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.35)');
+    gradient.addColorStop(GLOW_HALO_START, `rgba(255, 255, 255, ${GLOW_HALO_ALPHA})`);
     gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, GLOW_TEXTURE_SIZE, GLOW_TEXTURE_SIZE);
@@ -62,7 +67,7 @@ function createGlow() {
     return glow;
 }
 
-function createStar() {
+export function createStar() {
     const star = new THREE.Group();
     star.add(createStarLight());
     star.add(createStarBody());

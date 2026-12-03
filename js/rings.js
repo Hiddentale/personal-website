@@ -1,3 +1,5 @@
+import * as THREE from '../vendor/three/build/three.module.js';
+
 // Band width scales with radius so the small inner rings do not look like tubes
 const RING_WIDTH_PER_RADIUS = 0.1;
 const RING_SEGMENTS = 500;
@@ -14,8 +16,8 @@ const CYAN = 0x00f0ff;
 // Speeds are in radians per second so they do not depend on the display's refresh rate.
 // The outer ring tumbles freely. Every nested ring hangs inside the ring before it like a
 // gimbal and only swings around one diameter of its parent, so the chain always reads as nested.
-const OUTER_RING = { radius: 15, colors: [PINK, CYAN], spin: { x: 0.018, y: 0.03, z: 0.012 } };
-const NESTED_RINGS = [
+export const OUTER_RING = { radius: 15, colors: [PINK, CYAN], spin: { x: 0.018, y: 0.03, z: 0.012 } };
+export const NESTED_RINGS = [
     { radius: 12, colors: [CYAN, PINK], swing: 0.1 },
     { radius: 9, colors: [PINK, CYAN], swing: -0.14 },
     { radius: 6, colors: [CYAN, PINK], swing: 0.18 },
@@ -83,10 +85,23 @@ function createWireframe(config) {
     return new THREE.Mesh(createColoredCylinder(config, WIREFRAME_ROWS), material);
 }
 
-function createRims(config) {
-    const edges = new THREE.EdgesGeometry(createColoredCylinder(config, BAND_ROWS));
-    applyAngularColors(edges, config.colors);
-    return new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ vertexColors: true }));
+// Same angle convention as CylinderGeometry, so the rims sit exactly on the band's corners
+function computeRimPoint(radius, index, y) {
+    const angle = (index / RING_SEGMENTS) * Math.PI * 2;
+    return new THREE.Vector3(radius * Math.sin(angle), y, radius * Math.cos(angle));
+}
+
+function createRims({ radius, colors }) {
+    const halfWidth = (radius * RING_WIDTH_PER_RADIUS) / 2;
+    const points = [];
+    for (const y of [-halfWidth, halfWidth]) {
+        for (let i = 0; i < RING_SEGMENTS; i++) {
+            points.push(computeRimPoint(radius, i, y), computeRimPoint(radius, i + 1, y));
+        }
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    applyAngularColors(geometry, colors);
+    return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
 }
 
 function createRing(config) {
@@ -126,10 +141,14 @@ function validateNesting(outer, nested) {
     });
 }
 
-function createGimbal(outer, nested, center) {
+function randomAngle() {
+    return Math.random() * Math.PI * 2;
+}
+
+export function createGimbal(outer, nested, center) {
     validateNesting(outer, nested);
     const root = createRing(outer);
-    root.position.set(center.x, center.y, 0);
+    root.position.copy(center);
     root.rotation.set(randomAngle(), randomAngle(), randomAngle());
 
     const chain = [outer, ...nested];
@@ -146,11 +165,7 @@ function createGimbal(outer, nested, center) {
     return { root, swingers };
 }
 
-function randomAngle() {
-    return Math.random() * Math.PI * 2;
-}
-
-function updateGimbal({ root, swingers }, spin, seconds) {
+export function updateGimbal({ root, swingers }, spin, seconds) {
     root.rotation.x += spin.x * seconds;
     root.rotation.y += spin.y * seconds;
     root.rotation.z += spin.z * seconds;
