@@ -68,7 +68,6 @@ function createScene(gimbal) {
 
 // Post-processing renders into offscreen targets, which skip the browser's antialiasing;
 // a multisampled target keeps the thin wireframe lines smooth.
-// The scene is drawn in two halves around the black hole so only what is behind it is lensed.
 function createComposer(renderer, scene, camera) {
     const target = new THREE.WebGLMultisampleRenderTarget(
         window.innerWidth, window.innerHeight, { format: THREE.RGBAFormat }
@@ -76,11 +75,7 @@ function createComposer(renderer, scene, camera) {
     const composer = new THREE.EffectComposer(renderer, target);
     composer.setPixelRatio(renderer.getPixelRatio());
 
-    const split = computeDepthSplit(camera, RING_CENTER);
-    const lensPass = createLensPass(RING_CENTER);
-    composer.addPass(new ClippedRenderPass(scene, camera, split.back, false));
-    composer.addPass(lensPass);
-    composer.addPass(new ClippedRenderPass(scene, camera, split.front, true));
+    const lensPass = addBlackHolePasses(composer, scene, camera, RING_CENTER);
     composer.addPass(new THREE.UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
         BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD
@@ -108,8 +103,8 @@ function startScene(canvas) {
     renderer.setAnimationLoop(() => {
         const seconds = Math.min(clock.getDelta(), MAX_FRAME_SECONDS);
         updateGimbal(gimbal, OUTER_RING.spin, seconds);
-        updateLensPass(lensPass, camera, renderer, clock.elapsedTime);
-        // The scene is rendered twice per frame (behind and in front of the hole);
+        updateLensPass(lensPass, camera, renderer);
+        // The scene is rendered several times per frame (split around the black hole);
         // the shadow map only needs computing once
         renderer.shadowMap.needsUpdate = true;
         composer.render();
