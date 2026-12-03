@@ -1,23 +1,13 @@
 import * as THREE from '../vendor/three/build/three.module.js';
 import { ShaderPass } from '../vendor/three/examples/jsm/postprocessing/ShaderPass.js';
 
-// Schwarzschild radius: the event horizon. The black shadow appears about 2.6x larger because
-// light passing within the photon sphere (1.5x) spirals in.
 const HOLE_RS = 0.2;
-// Inside this sphere rays are traced step by step. Outside it bending is weak and follows
-// the closed-form weak-field angle 2 * RS / b, so it is applied in one go. At 20x the horizon
-// the weak-field formula is accurate to a few percent, so tracing further out gains nothing.
 const LENS_RADIUS = 20 * HOLE_RS;
-// Step length as a fraction of the distance to the hole: fine steps where bending is strong
 const STEP_SCALE = 0.04;
 const MAX_STEPS = 400;
-// A lensed ray shows whatever surface it reaches, but that surface's depth is only known after
-// looking it up; the guess starts here and is refined from the depth buffer.
 const INITIAL_SAMPLE_DEPTH = 8;
 const DEPTH_REFINEMENTS = 2;
-// Background pixels have no surface; anything this far behind the hole acts as infinitely far
 const MAX_SAMPLE_DEPTH = 200;
-// Rays bent sideways barely advance in depth; this caps how far one is followed to reach a depth
 const MIN_FORWARD = 0.2;
 
 function glslFloat(x) {
@@ -54,6 +44,9 @@ const LENS_FRAGMENT_SHADER = `
     uniform vec3 cameraPos;
     uniform vec3 holeCenter;
     varying vec2 vUv;
+    vec3 sampleTexture(sampler2D map, vec2 uv) {
+        return texture2DLodEXT(map, uv, 0.0).rgb;
+    }
 
     // All positions below are relative to the hole
 
@@ -66,7 +59,6 @@ const LENS_FRAGMENT_SHADER = `
         return normalize(holeCenter - cameraPos);
     }
 
-    // Distance between the hole and the unbent ray
     float computeMissDistance(vec3 dir) {
         vec3 offset = cameraPos - holeCenter;
         return length(offset - dir * dot(offset, dir));
@@ -79,21 +71,16 @@ const LENS_FRAGMENT_SHADER = `
         return normalize(dir * cos(angle) - offAxis / len * sin(angle));
     }
 
-    // Weak-field deflection a ray picks up outside the traced sphere. A straight line spends
-    // the fraction sqrt(R^2 - b^2) / R of its total deflection inside, so this is the rest.
-    // At b = R it equals the full 2 * RS / b used for untraced rays: no seam at the sphere.
     float computeOutsideDeflection(float miss) {
         float inside = sqrt(max(LENS_RADIUS * LENS_RADIUS - miss * miss, 0.0)) / LENS_RADIUS;
         return 2.0 * RS / max(miss, 1e-4) * (1.0 - inside);
     }
 
-    // Depth of the surface seen at uv, measured behind the plane through the hole
     float computeDepthBehindHole(vec2 uv) {
-        float viewZ = perspectiveDepthToViewZ(texture2D(tDepth, uv).x, cameraNear, cameraFar);
+        float viewZ = perspectiveDepthToViewZ(sampleTexture(tDepth, uv).x, cameraNear, cameraFar);
         return clamp(-viewZ - length(holeCenter - cameraPos), 0.0, MAX_SAMPLE_DEPTH);
     }
 
-    // Screen position (xy) and clip w of the point on the ray at the given depth behind the hole
     vec3 projectAtDepth(vec3 origin, vec3 dir, float depth) {
         vec3 forward = computeForward();
         float advance = max(depth - dot(origin, forward), 0.0) / max(dot(dir, forward), MIN_FORWARD);
@@ -101,22 +88,18 @@ const LENS_FRAGMENT_SHADER = `
         return vec3(clip.xy / clip.w * 0.5 + 0.5, clip.w);
     }
 
-    // An unbent ray from the hole's plane lands on its own pixel at every depth, and a
-    // surface at the hole's depth is not displaced at all, so lensing has no seams.
     vec3 sampleScene(vec3 origin, vec3 dir) {
         float depth = INITIAL_SAMPLE_DEPTH;
         for (int i = 0; i < DEPTH_REFINEMENTS; i++) {
             vec3 guess = projectAtDepth(origin, dir, depth);
-            // Rays bent back past the camera would see what is behind it: only background
-            if (guess.z <= 0.0) return texture2D(tDiffuse, vUv).rgb;
+            if (guess.z <= 0.0) return sampleTexture(tDiffuse, vUv);
             depth = computeDepthBehindHole(guess.xy);
         }
         vec3 screen = projectAtDepth(origin, dir, depth);
-        if (screen.z <= 0.0) return texture2D(tDiffuse, vUv).rgb;
-        return texture2D(tDiffuse, screen.xy).rgb;
+        if (screen.z <= 0.0) return sampleTexture(tDiffuse, vUv);
+        return sampleTexture(tDiffuse, screen.xy);
     }
 
-    // Thin-lens approximation: the whole bend happens where the ray crosses the hole's plane
     vec3 shadeDistant(vec3 dir) {
         vec3 camera = cameraPos - holeCenter;
         vec3 forward = computeForward();
@@ -152,7 +135,6 @@ const LENS_FRAGMENT_SHADER = `
         return vec3(0.0);
     }
 
-    // 2x2 supersampling near the hole: its shadow is only a few dozen pixels wide with a hard edge
     void main() {
         vec3 dir = computeRayDirection(vUv);
         if (computeMissDistance(dir) > LENS_RADIUS) {
@@ -160,17 +142,18 @@ const LENS_FRAGMENT_SHADER = `
             return;
         }
         vec2 pixel = 1.0 / resolution;
-        vec3 sum = trace(computeRayDirection(vUv + pixel * vec2(-0.25, -0.25)))
-            + trace(computeRayDirection(vUv + pixel * vec2(0.25, -0.25)))
-            + trace(computeRayDirection(vUv + pixel * vec2(-0.25, 0.25)))
-            + trace(computeRayDirection(vUv + pixel * vec2(0.25, 0.25)));
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+            // (-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)
+            vec2 offset = vec2(float(i - (i / 2) * 2), float(i / 2)) * 0.5 - 0.25;
+            sum += trace(computeRayDirection(vUv + pixel * offset));
+        }
         gl_FragColor = vec4(sum * 0.25, 1.0);
     }
 `;
 
-// holeCenter shares the caller's vector, so moving the center moves the lens with it
 export function createLensPass(center, depthTexture) {
-    return new ShaderPass({
+    const pass = new ShaderPass({
         uniforms: {
             tDiffuse: { value: null },
             tDepth: { value: depthTexture },
@@ -186,9 +169,10 @@ export function createLensPass(center, depthTexture) {
         vertexShader: LENS_VERTEX_SHADER,
         fragmentShader: LENS_FRAGMENT_SHADER
     });
+    pass.material.extensions.shaderTextureLOD = true;
+    return pass;
 }
 
-// Expects the camera's world matrix to be current
 export function updateLensPass(pass, camera, renderer) {
     const uniforms = pass.uniforms;
     renderer.getDrawingBufferSize(uniforms.resolution.value);

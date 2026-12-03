@@ -1,8 +1,11 @@
 AddType application/json .json
 AddType text/markdown .md
 
-# Browsers keep their copy but revalidate it on every load (a cheap 304 when unchanged).
-# A cached module from an older deploy next to a newer one fails to link, which blanks the scene.
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json text/markdown
+  image/svg+xml
+</IfModule>
+
 <FilesMatch "\.(css|js)$">
   Header set Cache-Control "no-cache"
 </FilesMatch>
