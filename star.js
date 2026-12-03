@@ -1,6 +1,8 @@
-// Upper left of the rings and level with them, so each ring is lit on one side and dark on
-// the other rather than lit from the front (flat) or from behind (silhouettes)
-const STAR_POSITION = { x: -30, y: 14, z: 0 };
+// Upper left of the rings and roughly level with them, so each ring is lit on one side and
+// dark on the other rather than lit from the front (flat) or from behind (silhouettes).
+// Kept fully behind the black hole's depth: the scene is split there, and an additive glow
+// sitting exactly on the split would be drawn by both halves at double brightness.
+const STAR_POSITION = { x: -30, y: 14, z: -5 };
 const STAR_COLOR = 0xfff1dc;
 const STAR_INTENSITY = 1.8;
 // Light fades to nothing at this distance, so near ring segments are visibly brighter than far ones
