@@ -2,6 +2,8 @@ const RING_RADIUS = 20;
 const RING_WIDTH = 2;
 const RING_SEGMENTS = 500;
 const RING_WIDTH_SEGMENTS = 20;
+const RING_COLOR_A = 0xff006e;
+const RING_COLOR_B = 0x00f0ff;
 const LAYOUT_PADDING = 30;
 
 // ===== RING BACKGROUND =====
@@ -18,13 +20,32 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(window.devicePixelRatio);
 camera.position.z = 30;
 
+// Cosine blend between the two colors keeps the gradient seamless where the angle wraps
+function applyAngularColors(geometry) {
+    const positions = geometry.attributes.position;
+    const colors = new Float32Array(positions.count * 3);
+    const from = new THREE.Color(RING_COLOR_A);
+    const to = new THREE.Color(RING_COLOR_B);
+    const blended = new THREE.Color();
+
+    for (let i = 0; i < positions.count; i++) {
+        // CylinderGeometry is built around the Y axis, so the angle lives in the XZ plane
+        const angle = Math.atan2(positions.getZ(i), positions.getX(i));
+        const t = (1 - Math.cos(angle)) / 2;
+        blended.copy(from).lerp(to, t);
+        blended.toArray(colors, i * 3);
+    }
+
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
 const geometry = new THREE.CylinderGeometry(
     RING_RADIUS, RING_RADIUS, RING_WIDTH, RING_SEGMENTS, RING_WIDTH_SEGMENTS, true
 );
+applyAngularColors(geometry);
 
-// Wireframe mesh (pink)
 const material = new THREE.MeshBasicMaterial({
-    color: 0xff006e,
+    vertexColors: true,
     wireframe: true,
     transparent: true,
     opacity: 0.3,
@@ -33,7 +54,8 @@ const material = new THREE.MeshBasicMaterial({
 const ring = new THREE.Mesh(geometry, material);
 
 const edges = new THREE.EdgesGeometry(geometry);
-const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xff006e });
+applyAngularColors(edges);
+const edgeMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
 const edgeLines = new THREE.LineSegments(edges, edgeMaterial);
 
 // Group them together
