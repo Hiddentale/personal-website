@@ -147,93 +147,114 @@ class GraphSparks {
 
     init() {
         this.positionNodesRandomly();
+        this.layout();
+        this.animate();
+        this.spawnSparks();
 
-        setTimeout(() => {
-            this.calculateNodePositions();
-            this.createEdgesWithCollisionCheck();
-            this.animate();
-            this.spawnSparks();
-        }, 100);
+        // Button sizes change once the web font loads; re-layout so edges stay aligned
+        if (document.fonts) document.fonts.ready.then(() => this.layout());
 
-        window.addEventListener('resize', () => this.handleResize());
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => this.handleResize(), 50);
+        });
+    }
+
+    // Place buttons from their stored relative (0-1) centers, clamped inside the container,
+    // and derive graph geometry from the same numbers so lines always match the buttons.
+    layout() {
+        const W = this.container.offsetWidth;
+        const H = this.container.offsetHeight;
+        const padding = 30;
+
+        this.canvas.width = W;
+        this.canvas.height = H;
+
+        this.nodes.forEach((node, i) => {
+            const w = node.offsetWidth;
+            const h = node.offsetHeight;
+            const { fx, fy } = this.relativeCenters[i];
+            const left = Math.min(Math.max(fx * W - w / 2, padding), Math.max(padding, W - w - padding));
+            const top = Math.min(Math.max(fy * H - h / 2, padding), Math.max(padding, H - h - padding));
+            node.style.left = left + 'px';
+            node.style.top = top + 'px';
+        });
+
+        this.calculateNodePositions();
+        this.createEdgesWithCollisionCheck();
+        this.sparks = [];
     }
 
     positionNodesRandomly() {
         const containerWidth = this.container.offsetWidth;
         const containerHeight = this.container.offsetHeight;
         const padding = 30;
-        const minDistance = 120;
+        // Minimum empty space between button edges; relaxed step by step if the container is too crowded
+        const gaps = [80, 60, 40, 25];
+        const attemptsPerGap = 150;
+        const placedCenters = [];
+        const placedRects = [];
 
         this.nodes.forEach((node, index) => {
+            const w = node.offsetWidth;
+            const h = node.offsetHeight;
             let placed = false;
-            let attempts = 0;
-            const maxAttempts = 100;
 
-            while (!placed && attempts < maxAttempts) {
-                const x = padding + Math.random() * (containerWidth - 2 * padding - node.offsetWidth);
-                const y = padding + Math.random() * (containerHeight - 2 * padding - node.offsetHeight);
+            for (const gap of gaps) {
+                for (let attempt = 0; attempt < attemptsPerGap && !placed; attempt++) {
+                    const x = padding + Math.random() * Math.max(0, containerWidth - 2 * padding - w);
+                    const y = padding + Math.random() * Math.max(0, containerHeight - 2 * padding - h);
 
-                const centerX = x + node.offsetWidth / 2;
-                const centerY = y + node.offsetHeight / 2;
-
-                let overlaps = false;
-                for (let i = 0; i < index; i++) {
-                    const otherNode = this.nodes[i];
-                    const otherRect = otherNode.getBoundingClientRect();
-                    const containerRect = this.container.getBoundingClientRect();
-
-                    const otherCenterX = otherRect.left - containerRect.left + otherRect.width / 2;
-                    const otherCenterY = otherRect.top - containerRect.top + otherRect.height / 2;
-
-                    const distance = Math.sqrt(
-                        Math.pow(centerX - otherCenterX, 2) +
-                        Math.pow(centerY - otherCenterY, 2)
+                    const tooClose = placedRects.some(r =>
+                        x < r.right + gap && x + w + gap > r.left &&
+                        y < r.bottom + gap && y + h + gap > r.top
                     );
 
-                    if (distance < minDistance) {
-                        overlaps = true;
-                        break;
+                    if (!tooClose) {
+                        placedRects.push({ left: x, top: y, right: x + w, bottom: y + h });
+                        placedCenters.push({ x: x + w / 2, y: y + h / 2 });
+                        placed = true;
                     }
                 }
-
-                if (!overlaps) {
-                    node.style.left = x + 'px';
-                    node.style.top = y + 'px';
-                    placed = true;
-                }
-
-                attempts++;
+                if (placed) break;
             }
 
             if (!placed) {
-                const fallbackX = (index + 1) * containerWidth / (this.nodes.length + 1);
-                const fallbackY = containerHeight / 2;
-                node.style.left = (fallbackX - node.offsetWidth / 2) + 'px';
-                node.style.top = (fallbackY - node.offsetHeight / 2) + 'px';
+                const cx = (index + 1) * containerWidth / (this.nodes.length + 1);
+                const cy = containerHeight / 2;
+                placedCenters.push({ x: cx, y: cy });
+                placedRects.push({ left: cx - w / 2, top: cy - h / 2, right: cx + w / 2, bottom: cy + h / 2 });
             }
         });
+
+        // Store as fractions of the container so the layout scales on resize
+        this.relativeCenters = placedCenters.map(c => ({
+            fx: c.x / containerWidth,
+            fy: c.y / containerHeight
+        }));
     }
 
     calculateNodePositions() {
         this.nodePositions = [];
         this.buttonBounds = [];
 
+        // Use layout offsets (not getBoundingClientRect) so hover scale/transitions don't skew them
         this.nodes.forEach(node => {
-            const rect = node.getBoundingClientRect();
-            const containerRect = this.container.getBoundingClientRect();
+            const left = node.offsetLeft;
+            const top = node.offsetTop;
+            const width = node.offsetWidth;
+            const height = node.offsetHeight;
 
-            const x = rect.left - containerRect.left + rect.width / 2;
-            const y = rect.top - containerRect.top + rect.height / 2;
-
-            this.nodePositions.push({ x, y, element: node });
+            this.nodePositions.push({ x: left + width / 2, y: top + height / 2, element: node });
 
             this.buttonBounds.push({
-                left: rect.left - containerRect.left,
-                top: rect.top - containerRect.top,
-                right: rect.left - containerRect.left + rect.width,
-                bottom: rect.top - containerRect.top + rect.height,
-                width: rect.width,
-                height: rect.height
+                left,
+                top,
+                right: left + width,
+                bottom: top + height,
+                width,
+                height
             });
         });
     }
@@ -415,15 +436,7 @@ class GraphSparks {
     }
 
     handleResize() {
-        this.canvas.width = this.container.offsetWidth;
-        this.canvas.height = this.container.offsetHeight;
-
-        this.positionNodesRandomly();
-
-        setTimeout(() => {
-            this.calculateNodePositions();
-            this.createEdgesWithCollisionCheck();
-        }, 100);
+        this.layout();
     }
 }
 

@@ -95,7 +95,7 @@
             text-transform: uppercase;
             letter-spacing: 2px;
             clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-            transition: all 0.3s;
+            transition: background 0.3s, color 0.3s, box-shadow 0.3s;
             box-shadow:
                 0 0 10px rgba(232, 212, 77, 0.5),
                 inset 0 0 10px rgba(232, 212, 77, 0.2);
@@ -109,7 +109,6 @@
             box-shadow:
                 0 0 20px rgba(232, 212, 77, 0.8),
                 0 0 40px rgba(232, 212, 77, 0.4);
-            transform: scale(1.05);
         }
 
         #graph-canvas {
