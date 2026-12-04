@@ -8,27 +8,14 @@ import { addBlackHolePasses, updateBlackHole, computeDepthBehindHole } from './b
 const CAMERA_FOV = 75;
 const CAMERA_DISTANCE = 30;
 const RING_CENTER = new THREE.Vector3(0, 0, 0);
-// High-density phone screens would otherwise render up to 9x the pixels for no visible gain
 const MAX_PIXEL_RATIO = 2;
-// The animation loop pauses in hidden tabs; without a cap the rings would jump on return
 const MAX_FRAME_SECONDS = 0.1;
-// Keeps the side of each ring facing away from the star faintly visible instead of black
 const AMBIENT_INTENSITY = 0.12;
-
-// Bloom only picks up pixels brighter than the threshold: the star and the neon rims
 const BLOOM_STRENGTH = 0.9;
 const BLOOM_RADIUS = 0.4;
 const BLOOM_THRESHOLD = 0.3;
-
-// Bloom makes the canvas opaque, so the page's CSS gradient is redrawn here as the scene
-// background. The colors come from styles.css; the offsets match its gradient stops.
 const BACKGROUND_STOPS = [[0, '--bg-primary'], [0.5, '--bg-secondary'], [1, '--bg-tertiary']];
 const BACKGROUND_TEXTURE_HEIGHT = 256;
-
-// Fog dims the far side of each ring so crossings read as one arc passing behind the other.
-// The color matches the middle of the background gradient. Fog starts at the outer ring's
-// nearest point and is full one radius past its farthest, so the back stays faintly visible
-// at any ring size or camera distance.
 const FOG_COLOR_VARIABLE = '--bg-secondary';
 const FOG_NEAR = CAMERA_DISTANCE - OUTER_RING.radius;
 const FOG_FAR = CAMERA_DISTANCE + 2 * OUTER_RING.radius;
@@ -79,8 +66,6 @@ function createScene(gimbal, star) {
     return scene;
 }
 
-// Post-processing renders into offscreen targets, which skip the browser's antialiasing;
-// a multisampled target keeps the thin wireframe lines smooth.
 function createComposer(renderer, scene, camera) {
     const target = new THREE.WebGLMultisampleRenderTarget(
         window.innerWidth, window.innerHeight, { format: THREE.RGBAFormat }
@@ -96,8 +81,6 @@ function createComposer(renderer, scene, camera) {
     return { composer, blackHole };
 }
 
-// The star's additive glow must not straddle the black hole's depth split: both halves
-// would draw it, at double brightness
 function validateStarDepth(star, blackHole) {
     const depth = computeDepthBehindHole(blackHole, star.position);
     if (depth <= STAR_RADIUS) {
@@ -112,8 +95,6 @@ function updateSize(camera, renderer, composer) {
     composer.setSize(window.innerWidth, window.innerHeight);
 }
 
-// onFirstFrame runs once the first frame is on screen. The first render compiles every
-// shader and can take a second; the frame after it is when that render has been presented.
 function startScene(canvas, onFirstFrame) {
     if (!canvas) throw new Error('startScene: canvas element not found');
 
@@ -133,8 +114,6 @@ function startScene(canvas, onFirstFrame) {
         const seconds = Math.min(clock.getDelta(), MAX_FRAME_SECONDS);
         updateGimbal(gimbal, OUTER_RING.spin, seconds);
         updateBlackHole(blackHole, camera, renderer);
-        // The scene is rendered several times per frame (split around the black hole);
-        // the shadow map only needs computing once
         renderer.shadowMap.needsUpdate = true;
         composer.render();
     });
@@ -142,6 +121,5 @@ function startScene(canvas, onFirstFrame) {
     window.addEventListener('resize', () => updateSize(camera, renderer, composer));
 }
 
-// The canvas starts blurred (styles.css) and comes into focus once there is something to show
 const canvas = document.getElementById('bg-canvas');
 startScene(canvas, () => canvas.classList.add('in-focus'));

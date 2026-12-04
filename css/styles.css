@@ -36,7 +36,6 @@ body {
     height: 100vh;
     z-index: -1;
     pointer-events: none;
-    /* Blurred until scene.js adds .in-focus after the first frame is drawn */
     filter: blur(20px);
     transition: filter 2s ease-out;
 }

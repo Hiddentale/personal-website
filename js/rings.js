@@ -1,10 +1,7 @@
 import * as THREE from '../vendor/three/build/three.module.js';
 
-// Band width scales with radius so the small inner rings do not look like tubes
 const RING_WIDTH_PER_RADIUS = 0.1;
 const RING_SEGMENTS = 500;
-// The wireframe needs rows across the band to show its mesh; the lit band does not, since
-// lighting only varies around the ring. One row keeps the shadow passes cheap.
 const WIREFRAME_ROWS = 20;
 const BAND_ROWS = 1;
 const WIREFRAME_OPACITY = 0.3;
@@ -13,9 +10,6 @@ const BAND_METALNESS = 0.3;
 const PINK = 0xff006e;
 const CYAN = 0x00f0ff;
 
-// Speeds are in radians per second so they do not depend on the display's refresh rate.
-// The outer ring tumbles freely. Every nested ring hangs inside the ring before it like a
-// gimbal and only swings around one diameter of its parent, so the chain always reads as nested.
 export const OUTER_RING = { radius: 15, colors: [PINK, CYAN], spin: { x: 0.018, y: 0.03, z: 0.012 } };
 export const NESTED_RINGS = [
     { radius: 12, colors: [CYAN, PINK], swing: 0.1 },
@@ -24,16 +18,12 @@ export const NESTED_RINGS = [
     { radius: 3, colors: [PINK, CYAN], swing: -0.22 }
 ];
 
-// A ring lies in its local XZ plane, so any axis in that plane is a diameter it can pivot on.
-// Alternating keeps each ring's pivots at right angles to its parent's, as in a real gimbal.
 const PIVOT_AXES = ['x', 'z'];
 const AXIS_DIRECTIONS = {
     x: new THREE.Vector3(1, 0, 0),
     z: new THREE.Vector3(0, 0, 1)
 };
 
-// Cosine blend between the two colors keeps the gradient seamless where the angle wraps.
-// CylinderGeometry is built around the Y axis, so the angle lives in the XZ plane.
 function computeRingColor([colorA, colorB], x, z) {
     const t = (1 - Math.cos(Math.atan2(z, x))) / 2;
     return new THREE.Color(colorA).lerp(new THREE.Color(colorB), t);
@@ -55,8 +45,6 @@ function createColoredCylinder({ radius, colors }, rows) {
     return geometry;
 }
 
-// The lit, shadow-casting surface. Polygon offset pushes it slightly back in depth so the
-// wireframe drawn exactly on top of it does not flicker against it.
 function createBand(config) {
     const geometry = createColoredCylinder(config, BAND_ROWS);
     const material = new THREE.MeshStandardMaterial({
@@ -85,7 +73,6 @@ function createWireframe(config) {
     return new THREE.Mesh(createColoredCylinder(config, WIREFRAME_ROWS), material);
 }
 
-// Same angle convention as CylinderGeometry, so the rims sit exactly on the band's corners
 function computeRimPoint(radius, index, y) {
     const angle = (index / RING_SEGMENTS) * Math.PI * 2;
     return new THREE.Vector3(radius * Math.sin(angle), y, radius * Math.cos(angle));
@@ -112,8 +99,6 @@ function createRing(config) {
     return group;
 }
 
-// A ring's points on its pivot axis never move relative to its parent: that is where the
-// axles join the two. Each end takes the color its ring has at that point.
 function createAxles(inner, outer, axis) {
     const direction = AXIS_DIRECTIONS[axis];
     const ends = [

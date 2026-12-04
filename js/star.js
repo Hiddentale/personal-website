@@ -1,26 +1,19 @@
 import * as THREE from '../vendor/three/build/three.module.js';
 
-// Upper left of the rings and roughly level with them, so each ring is lit on one side and
-// dark on the other rather than lit from the front (flat) or from behind (silhouettes).
-// Kept fully behind the black hole's depth: the scene is split there, and an additive glow
-// sitting exactly on the split would be drawn by both halves at double brightness.
 const STAR_POSITION = { x: -30, y: 14, z: -5 };
 const STAR_COLOR = 0xfff1dc;
 const STAR_INTENSITY = 1.8;
-// Light fades to nothing at this distance, so near ring segments are visibly brighter than far ones
 const STAR_REACH = 120;
 const STAR_DECAY = 1;
 export const STAR_RADIUS = 1.2;
 const STAR_SEGMENTS = 32;
 const GLOW_SIZE = 14;
 const GLOW_TEXTURE_SIZE = 128;
-// The glow is a bright core that drops off sharply into a faint, wide halo
 const GLOW_HALO_START = 0.2;
 const GLOW_HALO_ALPHA = 0.35;
 const SHADOW_MAP_SIZE = 1024;
 const SHADOW_NEAR = 1;
 const SHADOW_FAR = 100;
-// Pushes shadow depth comparisons slightly back to stop bands shadowing themselves in stripes
 const SHADOW_BIAS = -0.002;
 
 function createStarLight() {
@@ -33,7 +26,6 @@ function createStarLight() {
     return light;
 }
 
-// The star is a light source, so fog must not dim it
 function createStarBody() {
     const geometry = new THREE.SphereGeometry(STAR_RADIUS, STAR_SEGMENTS, STAR_SEGMENTS);
     return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: STAR_COLOR, fog: false }));

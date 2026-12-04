@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main ]
 
-# Two overlapping runs of rsync --delete could leave an older commit live; queue them instead
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -36,7 +35,6 @@ jobs:
           --exclude='node_modules/' \
           ./ "${{ secrets.SFTP_USERNAME }}@ssh.nyc1.nearlyfreespeech.net:/home/public/"
 
-    # Without --fail-with-body, curl exits 0 on an error response and a failed purge looks green
     - name: Purge Cloudflare cache
       run: |
         curl --fail-with-body --silent --show-error -X POST \
